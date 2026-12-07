@@ -2,7 +2,19 @@ cmake_minimum_required(VERSION 3.14)
 project(cuda_blackboard)
 
 find_package(ament_cmake_auto REQUIRED)
-find_package(CUDA)
+option(AUTOWARE_HIP "Build with HIP for AMD GPUs even if CUDA is found" OFF)
+if(AUTOWARE_HIP)
+  set(CUDA_FOUND FALSE)
+else()
+  find_package(CUDA)
+endif()
+if(NOT ${CUDA_FOUND})
+  find_package(hip CONFIG QUIET PATHS $ENV{ROCM_PATH} /opt/rocm)
+  if(AUTOWARE_HIP AND NOT hip_FOUND)
+    message(FATAL_ERROR "AUTOWARE_HIP is ON, but HIP is not found. "
+      "Add the ROCm prefix to CMAKE_PREFIX_PATH or set ROCM_PATH.")
+  endif()
+endif()
 
 # Default to C++17
 if (NOT CMAKE_CXX_STANDARD)
@@ -23,17 +35,34 @@ if(BUILD_TESTING)
     target_include_directories(test_publish_mailbox PRIVATE include)
 endif()
 
-if(NOT ${CUDA_FOUND})
+if(NOT ${CUDA_FOUND} AND NOT hip_FOUND)
   message(WARNING "cuda was not found. the cuda_blackboard package will not be built.")
   return()
 endif()
+
+if(${CUDA_FOUND})
+  set(GPU_RUNTIME_INCLUDE_DIRS ${CUDA_INCLUDE_DIRS})
+  set(GPU_RUNTIME_LIBRARIES ${CUDA_LIBRARIES})
+  set(${PROJECT_NAME}_USE_HIP FALSE)
+else()
+  # ROCm: the CUDA runtime calls are mapped to HIP by cuda_runtime_compat.hpp.
+  if(AUTOWARE_HIP)
+    message(STATUS "AUTOWARE_HIP is ON, building cuda_blackboard with HIP ${hip_VERSION}")
+  else()
+    message(STATUS "cuda was not found, building cuda_blackboard with HIP ${hip_VERSION}")
+  endif()
+  set(GPU_RUNTIME_LIBRARIES hip::host)
+  set(${PROJECT_NAME}_USE_HIP TRUE)
+  list(APPEND ${PROJECT_NAME}_CONFIG_EXTRAS cmake/cuda_blackboard-hip-extras.cmake)
+endif()
+list(APPEND ${PROJECT_NAME}_CONFIG_EXTRAS cmake/check_gpu_backend.cmake.in)
 
 ament_auto_find_build_dependencies()
 
 include_directories(
     include
     SYSTEM
-    ${CUDA_INCLUDE_DIRS}
+    ${GPU_RUNTIME_INCLUDE_DIRS}
 )
 
 ament_auto_add_library(cuda_blackboard SHARED
@@ -48,7 +77,7 @@ ament_auto_add_library(cuda_blackboard SHARED
 )
 
 target_link_libraries(cuda_blackboard
-    ${CUDA_LIBRARIES}
+    ${GPU_RUNTIME_LIBRARIES}
 )
 if(autoware_agnocast_wrapper_FOUND)
   autoware_agnocast_wrapper_setup(cuda_blackboard)
@@ -59,10 +88,10 @@ if(BUILD_TESTING)
 
     # These need a CUDA device at test time (skipped without one).
     ament_add_gtest(test_cuda_blackboard_publisher test/test_cuda_blackboard_publisher.cpp)
-    target_link_libraries(test_cuda_blackboard_publisher cuda_blackboard ${CUDA_LIBRARIES})
+    target_link_libraries(test_cuda_blackboard_publisher cuda_blackboard ${GPU_RUNTIME_LIBRARIES})
 
     ament_add_gtest(test_cuda_blackboard_async_publisher test/test_cuda_blackboard_async_publisher.cpp)
-    target_link_libraries(test_cuda_blackboard_async_publisher cuda_blackboard ${CUDA_LIBRARIES})
+    target_link_libraries(test_cuda_blackboard_async_publisher cuda_blackboard ${GPU_RUNTIME_LIBRARIES})
 
     if(autoware_agnocast_wrapper_FOUND)
       ament_add_gtest(test_start_worker_thread test/test_start_worker_thread.cpp

@@ -1,0 +1,37 @@
+# The GPU backend this package was built with. A consumer configured for the other backend would
+# compile these headers against one runtime and link the other, so its configuration stops here.
+set(cuda_blackboard_USE_HIP @cuda_blackboard_USE_HIP@)
+
+function(cuda_blackboard_check_gpu_backend)
+  get_property(_languages GLOBAL PROPERTY ENABLED_LANGUAGES)
+  if(@cuda_blackboard_USE_HIP@)
+    set(_found_cuda)
+    foreach(_var CUDA_FOUND CUDAToolkit_FOUND)
+      if(${_var})
+        list(APPEND _found_cuda ${_var})
+      endif()
+    endforeach()
+    if("CUDA" IN_LIST _languages)
+      list(APPEND _found_cuda "the CUDA language")
+    endif()
+    if(_found_cuda)
+      list(JOIN _found_cuda ", " _found_cuda)
+      message(FATAL_ERROR
+        "cuda_blackboard was built with HIP, but ${PROJECT_NAME} is configured for CUDA "
+        "(${_found_cuda}). Find the find_package(CUDA), find_package(CUDAToolkit) or "
+        "enable_language(CUDA) that runs for ${PROJECT_NAME} or one of its dependencies and "
+        "skip it when building for HIP, or rebuild cuda_blackboard with CUDA.")
+    endif()
+  elseif(AUTOWARE_HIP OR "HIP" IN_LIST _languages)
+    message(FATAL_ERROR
+      "cuda_blackboard was built with CUDA, but ${PROJECT_NAME} is configured for HIP. "
+      "Rebuild cuda_blackboard with -DAUTOWARE_HIP=ON, or configure ${PROJECT_NAME} for CUDA.")
+  endif()
+endfunction()
+
+# Check again when the calling directory is done, because packages usually look for CUDA after
+# they have found their dependencies.
+cuda_blackboard_check_gpu_backend()
+if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.19)
+  cmake_language(DEFER CALL cuda_blackboard_check_gpu_backend)
+endif()
