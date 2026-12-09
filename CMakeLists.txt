@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.14)
 project(cuda_blackboard)
 
 find_package(ament_cmake_auto REQUIRED)
+find_package(autoware_cmake REQUIRED)
 find_package(CUDA)
 
 # Default to C++17
@@ -104,7 +105,9 @@ install(DIRECTORY launch
   DESTINATION share/${PROJECT_NAME}
 )
 
-ament_auto_package()
+# ${CUDA_LIBRARIES} holds Threads::Threads, so consumers must find Threads.
+ament_export_dependencies(Threads)
+autoware_ament_auto_package(EXPORT_LIBRARY_TARGETS)
 
 # Set ROS_DISTRO macros
 set(ROS_DISTRO $ENV{ROS_DISTRO})
