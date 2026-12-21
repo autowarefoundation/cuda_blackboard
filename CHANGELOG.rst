@@ -2,8 +2,8 @@
 Changelog for package cuda_blackboard
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+0.6.0 (2026-12-21)
+------------------
 * ci: add bump-new-version and release-new-version-when-merged workflows (`#43 <https://github.com/autowarefoundation/cuda_blackboard/issues/43>`_)
 * feat: export the CMake targets of the libraries (`#40 <https://github.com/autowarefoundation/cuda_blackboard/issues/40>`_)
   * feat: export the CMake targets of the libraries
